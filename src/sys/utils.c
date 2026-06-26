@@ -255,7 +255,7 @@ PetscErrorCode PermonPetscObjectInheritName(PetscObject obj, PetscObject orig, c
 #define __FUNCT__ "PermonPetscObjectInheritPrefix"
 PetscErrorCode PermonPetscObjectInheritPrefix(PetscObject obj, PetscObject orig, const char *suffix)
 {
-  size_t len1 = 0, len2 = 0;
+  size_t len1 = 0, len2 = 0, len = 0;
 
   PetscFunctionBegin;
   PetscValidHeader(obj, 1);
@@ -263,16 +263,13 @@ PetscErrorCode PermonPetscObjectInheritPrefix(PetscObject obj, PetscObject orig,
   if (suffix) PetscAssertPointer(suffix, 3);
   PetscCall(PetscFree(obj->prefix));
 
-  if (!orig->prefix) {
-    PetscCall(PetscStrallocpy(suffix, &obj->prefix));
-    PetscFunctionReturn(PETSC_SUCCESS);
-  }
-
-  PetscCall(PetscStrlen(orig->prefix, &len1));
-  PetscCall(PetscStrlen(suffix, &len2));
-  PetscCall(PetscMalloc((1 + len1 + len2) * sizeof(char), &obj->prefix));
-  PetscCall(PetscStrncpy(obj->prefix, orig->prefix, sizeof(obj->prefix)));
-  PetscCall(PetscStrlcat(obj->prefix, suffix, sizeof(obj->prefix)));
+  if (orig->prefix) PetscCall(PetscStrlen(orig->prefix, &len1));
+  if (suffix) PetscCall(PetscStrlen(suffix, &len2));
+  len = len1 + len2 + 1;
+  PetscCall(PetscMalloc(len * sizeof(char), &obj->prefix));
+  obj->prefix[0] = '\0';
+  if (orig->prefix) PetscCall(PetscStrlcat(obj->prefix, orig->prefix, len));
+  if (suffix) PetscCall(PetscStrlcat(obj->prefix, suffix, len));
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
