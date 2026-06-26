@@ -9,6 +9,7 @@ PetscLogEvent PC_Dual_Apply, PC_Dual_MatMultSchur;
 typedef struct {
   PetscBool  setfromoptionscalled;
   PCDualType pcdualtype;
+  Vec        primal_scaling;
   Mat        C_bb, At;
   Vec        xwork, ywork;
 } PC_Dual;
@@ -67,11 +68,13 @@ static PetscErrorCode PCApply_Dual(PC pc, Vec x, Vec y)
   PetscFunctionBegin;
   PetscCall(PetscLogEventBegin(PC_Dual_Apply, pc, x, y, 0));
   PetscCall(MatMult(ctx->At, x, ctx->xwork));
+  if (ctx->primal_scaling) { PetscCall(VecPointwiseMult(ctx->xwork, ctx->primal_scaling, ctx->xwork)); }
 
   PetscCall(PetscLogEventBegin(PC_Dual_MatMultSchur, pc, x, y, 0));
   PetscCall(MatMult(ctx->C_bb, ctx->xwork, ctx->ywork));
   PetscCall(PetscLogEventEnd(PC_Dual_MatMultSchur, pc, x, y, 0));
 
+  if (ctx->primal_scaling) { PetscCall(VecPointwiseMult(ctx->ywork, ctx->primal_scaling, ctx->ywork)); }
   PetscCall(MatMultTranspose(ctx->At, ctx->ywork, y));
   PetscCall(PetscLogEventEnd(PC_Dual_Apply, pc, x, y, 0));
   PetscFunctionReturn(PETSC_SUCCESS);
@@ -93,6 +96,7 @@ static PetscErrorCode PCSetUp_Dual(PC pc)
   PC_Dual *ctx = (PC_Dual *)pc->data;
   Mat      F   = pc->mat;
   Mat      Bt, K;
+  Vec      primal_scaling = NULL;
 
   PetscFunctionBegin;
   PetscCall(PetscInfo(pc, "using PCDualType %s\n", PCDualTypes[ctx->pcdualtype]));
@@ -106,6 +110,7 @@ static PetscErrorCode PCSetUp_Dual(PC pc)
 
   PetscCall(PetscObjectQuery((PetscObject)F, "Bt", (PetscObject *)&Bt));
   PetscCall(PetscObjectQuery((PetscObject)F, "K", (PetscObject *)&K));
+  PetscCall(PetscObjectQuery((PetscObject)F, "PCDualPrimalScaling", (PetscObject *)&primal_scaling));
 
   if (ctx->pcdualtype == PC_DUAL_LUMPED) {
     ctx->At = Bt;
@@ -113,6 +118,25 @@ static PetscErrorCode PCSetUp_Dual(PC pc)
     ctx->C_bb = K;
     PetscCall(PetscObjectReference((PetscObject)K));
     PetscCall(MatCreateVecs(ctx->C_bb, &ctx->xwork, &ctx->ywork));
+
+    if (primal_scaling) {
+      PetscInt wloc, wglob, xloc, xglob;
+
+      PetscCall(VecGetLocalSize(primal_scaling, &wloc));
+      PetscCall(VecGetSize(primal_scaling, &wglob));
+      PetscCall(VecGetLocalSize(ctx->xwork, &xloc));
+      PetscCall(VecGetSize(ctx->xwork, &xglob));
+      PetscCheck(wloc == xloc && wglob == xglob, PetscObjectComm((PetscObject)pc), PETSC_ERR_ARG_SIZ,
+                 "PCDualPrimalScaling has incompatible layout: scaling vector local/global size "
+                 "%" PetscInt_FMT "/%" PetscInt_FMT ", primal work vector local/global size "
+                 "%" PetscInt_FMT "/%" PetscInt_FMT, wloc, wglob, xloc, xglob);
+
+      ctx->primal_scaling = primal_scaling;
+      PetscCall(PetscObjectReference((PetscObject)ctx->primal_scaling));
+      PetscCall(PetscInfo(pc, "using user-supplied primal DOF scaling in PCDUAL lumped preconditioner\n"));
+    } else {
+      PetscCall(PetscInfo(pc, "no user-supplied primal DOF scaling found for PCDUAL lumped preconditioner\n"));
+    }
   }
   PetscFunctionReturn(PETSC_SUCCESS);
 }
@@ -126,6 +150,7 @@ static PetscErrorCode PCReset_Dual(PC pc)
   PetscFunctionBegin;
   PetscCall(MatDestroy(&ctx->At));
   PetscCall(MatDestroy(&ctx->C_bb));
+  PetscCall(VecDestroy(&ctx->primal_scaling));
   PetscCall(VecDestroy(&ctx->xwork));
   PetscCall(VecDestroy(&ctx->ywork));
   PetscFunctionReturn(PETSC_SUCCESS);
@@ -142,6 +167,7 @@ static PetscErrorCode PCView_Dual(PC pc, PetscViewer viewer)
   PetscCall(PetscObjectTypeCompare((PetscObject)viewer, PETSCVIEWERASCII, &iascii));
   if (!iascii) PetscFunctionReturn(PETSC_SUCCESS);
   PetscCall(PetscViewerASCIIPrintf(viewer, "  PCDualType: %" PetscInt_FMT " (%s)\n", ctx->pcdualtype, PCDualTypes[ctx->pcdualtype]));
+  PetscCall(PetscViewerASCIIPrintf(viewer, "  primal scaling: %s\n", ctx->primal_scaling ? "yes" : "no"));
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 

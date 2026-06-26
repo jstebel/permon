@@ -1118,6 +1118,11 @@ PetscErrorCode QPTDualize(QP qp, MatInvType invType, MatRegularizationType regTy
     PetscCall(PetscObjectCompose((PetscObject)F, "Kplus", (PetscObject)Kplus));
     PetscCall(PetscObjectCompose((PetscObject)F, "Kplus_orig", (PetscObject)Kplus_orig));
     PetscCall(PetscObjectCompose((PetscObject)F, "Bt", (PetscObject)Bt));
+    {
+      Vec primal_scaling = NULL;
+      PetscCall(PetscObjectQuery((PetscObject)qp, "PCDualPrimalScaling", (PetscObject *)&primal_scaling));
+      if (primal_scaling) { PetscCall(PetscObjectCompose((PetscObject)F, "PCDualPrimalScaling", (PetscObject)primal_scaling)); }
+    }
 
     PetscCall(MatDestroy(&B));
     B = F_arr[2];
@@ -1458,6 +1463,11 @@ PetscErrorCode QPTScale(QP qp)
 
   PetscCall(QPTransformBegin(QPTScale, QPTPostSolve_QPTScale, QPTPostSolveDestroy_QPTScale, QP_DUPLICATE_COPY_POINTERS, &qp, &child, &comm));
   PetscCall(PetscNew(&ctx));
+  {
+    Vec primal_scaling = NULL;
+    PetscCall(PetscObjectQuery((PetscObject)qp, "PCDualPrimalScaling", (PetscObject *)&primal_scaling));
+    if (primal_scaling) PetscCall(PetscObjectCompose((PetscObject)child, "PCDualPrimalScaling", (PetscObject)primal_scaling));
+  }
 
   PetscObjectOptionsBegin((PetscObject)qp);
   A        = qp->A;
