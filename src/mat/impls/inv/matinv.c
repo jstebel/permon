@@ -121,6 +121,10 @@ static PetscErrorCode MatInvComputeNullSpace_Inv(Mat imat)
     mm = (defect && mumps->petsc_size > 1) ? mumps->id.lsol_loc : m; /* = length of sol_loc = INFO(23) */
   }
 
+  PetscInt rank;
+  MPI_Comm_rank(PETSC_COMM_WORLD, &rank);
+  printf("rank %d: PERMON nullspace defect %d\n", rank, defect);
+
   PetscCall(MatCreateDensePermon(blockComm, mm, PETSC_DECIDE, M, defect, NULL, &Rl));
 
   if (defect) {
