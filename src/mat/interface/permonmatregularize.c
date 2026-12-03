@@ -140,6 +140,7 @@ static PetscErrorCode MatRegularize_GetRegularization_Private(Mat K_loc, Mat R_l
 
     PetscCall(MatTranspose(RI, MAT_INITIAL_MATRIX, &RIt));
     PetscCall(MatMatMult(RIt, RI, MAT_INITIAL_MATRIX, 1.0, &RItRI));
+    PetscCall(MatConvert(RItRI, MATSEQAIJ, MAT_INPLACE_MATRIX, &RItRI)); // convert to sparse sequential matrix
 
     PetscCall(MatCreateInv(RItRI, MAT_INV_MONOLITHIC, &invRItRI));
     PetscCall(MatInvExplicitly(invRItRI, PETSC_FALSE, MAT_INITIAL_MATRIX, &iRItRI));
@@ -262,7 +263,7 @@ PetscErrorCode MatRegularize(Mat K, Mat R, MatRegularizationType type, Mat *newK
 
     //TODO avoid adding new nonzeros - do preallocation of Kreg
     PetscCall(MatSetOption(Kreg_loc, MAT_NEW_NONZERO_LOCATION_ERR, PETSC_FALSE));
-    PetscCall(MatAXPY(Kreg_loc, rho, Q_loc, DIFFERENT_NONZERO_PATTERN));
+    PetscCall(MatAXPY(Kreg_loc, 1.0, Q_loc, DIFFERENT_NONZERO_PATTERN)); // Q_loc is already scaled by rho, so use multiplier 1.0
     PetscCall(MatAssemblyBegin(Kreg_loc, MAT_FINAL_ASSEMBLY));
     PetscCall(MatAssemblyEnd(Kreg_loc, MAT_FINAL_ASSEMBLY));
   } else /* type == MAT_REG_IMPLICIT */
